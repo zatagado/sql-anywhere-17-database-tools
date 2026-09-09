@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sqla-database-search</title>
+<!-- Renders the real icon sources straight from disk, so this page can never
+     drift from what the font is built out of. Open it in a browser. -->
+<style>
+    body { font: 13px system-ui, sans-serif; margin: 0 }
+    section { padding: 24px 28px }
+    table { border-collapse: collapse }
+    th { text-align: left; font-weight: 500; padding-right: 22px; white-space: nowrap }
+    td { padding: 12px 16px; text-align: center; vertical-align: middle }
+    img { display: block; margin: auto }
+    .dark { background: #1f1f1f; color: #ccc }
+    .dark img { filter: invert(82%) }
+    .light { background: #f3f3f3; color: #3b3b3b }
+    .light img { filter: invert(22%) }
+    h3 { margin: 0 0 14px; font-weight: 600 }
+</style>
+<script>
+    const ICONS = [
+        ['sqla-database-explorer.svg', 'sqla-database-explorer (Database Explorer view)'],
+        ['sqla-database-search.svg', 'sqla-database-search (Database Search view)'],
+        ['sqla-database.svg', 'sqla-database (solid, tree items)']
+    ];
+    const SIZES = [16, 24, 32, 64, 160];
+    const table = () => {
+        const head = '<tr><th></th>' + SIZES.map(s => '<td>' + s + 'px</td>').join('') + '</tr>';
+        const rows = ICONS.map(([file, label]) =>
+            '<tr><th>' + label + '</th>' + SIZES.map(s =>
+                '<td><img src="' + file + '" width="' + s + '" height="' + s + '" alt="' + label + '"></td>'
+            ).join('') + '</tr>').join('');
+        return '<table>' + head + rows + '</table>';
+    };
+    document.write(
+        '<section class="dark"><h3>Dark (activity bar renders at 24px)</h3>' + table() + '</section>' +
+        '<section class="light"><h3>Light</h3>' + table() + '</section>');
+</script>

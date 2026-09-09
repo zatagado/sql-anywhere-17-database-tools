@@ -30,7 +30,9 @@ const icons = [
     { name: 'sqla-view', file: 'sqla-view.svg', codepoint: 0xe007 },
     { name: 'sqla-procedure', file: 'sqla-procedure.svg', codepoint: 0xe008 },
     { name: 'sqla-refresh', file: 'sqla-refresh.svg', codepoint: 0xe009 },
-    { name: 'sqla-result-set', file: 'sqla-result-set.svg', codepoint: 0xe00a }
+    { name: 'sqla-result-set', file: 'sqla-result-set.svg', codepoint: 0xe00a },
+    { name: 'sqla-database-search', file: 'sqla-database-search.svg', codepoint: 0xe00b },
+    { name: 'sqla-database-explorer', file: 'sqla-database-explorer.svg', codepoint: 0xe00c }
 ];
 
 // SVG font glyphs are drawn on a 1000-unit em with the baseline at 200 units up

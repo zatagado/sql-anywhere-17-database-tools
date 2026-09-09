@@ -88,6 +88,20 @@
                     "fontPath": "resources/sqla-icons.woff",
                     "fontCharacter": "\\E00A"
                 }
+            },
+            "sqla-database-search": {
+                "description": "Search the database",
+                "default": {
+                    "fontPath": "resources/sqla-icons.woff",
+                    "fontCharacter": "\\E00B"
+                }
+            },
+            "sqla-database-explorer": {
+                "description": "Database explorer",
+                "default": {
+                    "fontPath": "resources/sqla-icons.woff",
+                    "fontCharacter": "\\E00C"
+                }
             }
         },
         "commands": [
@@ -402,7 +416,7 @@
                 {
                     "id": "databaseTreeStandalone",
                     "name": "Datasources",
-                    "icon": "$(database)",
+                    "icon": "$(sqla-database-explorer)",
                     "contextualTitle": "Datasources"
                 }
             ],
@@ -411,14 +425,15 @@
                     "id": "databaseSearchTree",
                     "name": "Search",
                     "type": "webview",
-                    "icon": "$(search)",
+                    "icon": "$(sqla-database-search)",
                     "contextualTitle": "Search"
                 }
             ],
             "explorer": [
                 {
                     "id": "databaseTreeExplorer",
-                    "name": "Datasources"
+                    "name": "Datasources",
+                    "icon": "$(sqla-database-explorer)"
                 }
             ]
         },
@@ -426,13 +441,13 @@
             "activitybar": [
                 {
                     "id": "database-tools",
-                    "title": "Database Tools",
-                    "icon": "$(database)"
+                    "title": "Database Explorer",
+                    "icon": "$(sqla-database-explorer)"
                 },
                 {
                     "id": "database-tools-search",
-                    "title": "Database Tools",
-                    "icon": "$(search)"
+                    "title": "Database Search",
+                    "icon": "$(sqla-database-search)"
                 }
             ]
         },
