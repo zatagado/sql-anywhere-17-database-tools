@@ -79,14 +79,14 @@ export function activate(context: ExtensionContext): Disposable[] {
         await waitForWebviewReady(panel);
 
         panel.webview.postMessage({
-            type: 'onResultType',
+            type: 'onDetailsType',
             databaseObjectType: type
         });
 
         DetailsRest.getColumns(dataSource, objectName, type).then(columns => {
             const columnsArray = Array.from(columns);
             panel.webview.postMessage({
-                type: 'onResultDetails',
+                type: 'onDetailsResults',
                 databaseObjectType: type,
                 tab: 'columns',
                 columns: columns.columns,
@@ -97,7 +97,7 @@ export function activate(context: ExtensionContext): Disposable[] {
                 truncated: columns.truncated ?? false
             });
             panel.webview.postMessage({
-                type: 'onResultRows',
+                type: 'onExecuteResults',
                 tab: 'columns',
                 rows: columnsArray,
                 count: columnsArray.length,
@@ -115,7 +115,7 @@ export function activate(context: ExtensionContext): Disposable[] {
             DetailsRest.getConstraints(dataSource, objectName, type).then(constraints => {
                 const constraintsArray = Array.from(constraints);
                 panel.webview.postMessage({
-                    type: 'onResultDetails',
+                    type: 'onDetailsResults',
                     databaseObjectType: type,
                     tab: 'constraints',
                     columns: constraints.columns,
@@ -126,7 +126,7 @@ export function activate(context: ExtensionContext): Disposable[] {
                     truncated: constraints.truncated ?? false
                 });
                 panel.webview.postMessage({
-                    type: 'onResultRows',
+                    type: 'onExecuteResults',
                     tab: 'constraints',
                     rows: constraintsArray,
                     count: constraintsArray.length,
@@ -143,7 +143,7 @@ export function activate(context: ExtensionContext): Disposable[] {
             DetailsRest.getReferencingConstraints(dataSource, objectName, type).then(referencingConstraints => {
                 const referencingConstraintsArray = Array.from(referencingConstraints);
                 panel.webview.postMessage({
-                    type: 'onResultDetails',
+                    type: 'onDetailsResults',
                     databaseObjectType: type,
                     tab: 'referencingConstraints',
                     columns: referencingConstraints.columns,
@@ -154,7 +154,7 @@ export function activate(context: ExtensionContext): Disposable[] {
                     truncated: referencingConstraints.truncated ?? false
                 });
                 panel.webview.postMessage({
-                    type: 'onResultRows',
+                    type: 'onExecuteResults',
                     tab: 'referencingConstraints',
                     rows: referencingConstraintsArray,
                     count: referencingConstraintsArray.length,
@@ -172,7 +172,7 @@ export function activate(context: ExtensionContext): Disposable[] {
         DetailsRest.getPrivileges(dataSource, objectName, type).then(privileges => {
             const privilegesArray = Array.from(privileges);
             panel.webview.postMessage({
-                type: 'onResultDetails',
+                type: 'onDetailsResults',
                 databaseObjectType: type,
                 tab: 'privileges',
                 columns: privileges.columns,
@@ -183,7 +183,7 @@ export function activate(context: ExtensionContext): Disposable[] {
                 truncated: privileges.truncated ?? false
             });
             panel.webview.postMessage({
-                type: 'onResultRows',
+                type: 'onExecuteResults',
                 tab: 'privileges',
                 rows: privilegesArray,
                 count: privilegesArray.length,

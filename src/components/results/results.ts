@@ -174,7 +174,7 @@ export function activate(context: ExtensionContext): Disposable[] {
         function postResultSet(panel: WebviewPanel, resultSet: odbc.Result<unknown>) {
             const rows = Array.from(formatResultSet(resultSet));
             panel.webview.postMessage({
-                type: 'onResultDetails',
+                type: 'onDetailsResults',
                 columns: resultSet.columns,
                 count: rows.length,
                 statement: resultSet.statement,
@@ -186,7 +186,7 @@ export function activate(context: ExtensionContext): Disposable[] {
         
             if (rows.length === 0) {
                 panel.webview.postMessage({
-                    type: 'onResultRows',
+                    type: 'onExecuteResults',
                     rows: [],
                     count: rows.length,
                     startIndex: 0,
@@ -194,7 +194,7 @@ export function activate(context: ExtensionContext): Disposable[] {
             } else {
                 for (let j = 0; j < rows.length; j += ROW_BATCH_SIZE) {
                     panel.webview.postMessage({
-                        type: 'onResultRows',
+                        type: 'onExecuteResults',
                         rows: rows.slice(j, j + ROW_BATCH_SIZE),
                         count: rows.length,
                         startIndex: j,

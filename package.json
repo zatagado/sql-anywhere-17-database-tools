@@ -15,7 +15,9 @@
     "categories": [
         "Other"
     ],
-    "activationEvents": [],
+    "activationEvents": [
+        "onLanguage:sql"
+    ],
     "main": "./dist/extension.js",
     "contributes": {
         "icons": {
@@ -105,6 +107,10 @@
             }
         },
         "commands": [
+            {
+                "command": "sql-anywhere-17-database-tools.search.runV2Example",
+                "title": "Run Regex Search V2 Example"
+            },
             {
                 "command": "sql-anywhere-17-database-tools.datasource.addDatasource",
                 "title": "Add Datasource"
@@ -474,7 +480,8 @@
         "check-types": "tsc --noEmit",
         "lint": "eslint src",
         "test": "vscode-test",
-        "build:icons": "node scripts/build-icon-font.js"
+        "build:icons": "node scripts/build-icon-font.js",
+        "example:regex-search": "node src/components/search/regexSearchExample.js"
     },
     "devDependencies": {
         "@types/mocha": "^10.0.10",

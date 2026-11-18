@@ -144,7 +144,7 @@ export function handleMessageType(
             data.value = undefined;
             break;
         }
-        case 'onResultDetails': {
+        case 'onDetailsResults': {
             details.value = {
                 columns: message.columns as ColumnDefinition[],
                 count: message.count ?? 0,
@@ -156,7 +156,7 @@ export function handleMessageType(
             };
             break;
         }
-        case 'onResultRows': {
+        case 'onExecuteResults': {
             if (!rows.value) {
                 rows.value = new Array<unknown>(message.count);
             }

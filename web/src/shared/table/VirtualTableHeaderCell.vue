@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { inject, useTemplateRef, type CSSProperties, type VNodeRef } from 'vue';
 import { formatSqlDataType } from '../../utils.ts';
-import Tooltip from './tooltip/Tooltip.vue';
+import Tooltip from './Tooltip.vue';
 
 const props = defineProps<{
     element: VNodeRef | undefined,

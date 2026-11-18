@@ -3,6 +3,75 @@ import { CancellationError, CancellationToken, CancellationTokenSource, Disposab
 
 const LOADING_RESPONSE_TIMEOUT_MS = 5000;
 
+function getQueryTimeout(): number {
+    return workspace.getConfiguration('sql-anywhere-17-database-tools.results')
+        .get<number>('timeout', 15);
+}
+
+function withTimeout<T>(
+    dataSource: DataSource, promise: Promise<T>, cancellationTokenSource: CancellationTokenSource
+) : Promise<T> {
+    promise.finally(() => {
+        if (!cancellationTokenSource.token.isCancellationRequested) {
+            cancellationTokenSource.cancel();
+        }
+    });
+
+    const racePromise = Promise.race([
+        promise,
+        new Promise<never>((_, reject) => {
+            if (cancellationTokenSource.token.isCancellationRequested) {
+                reject(new Error(`${dataSource.getName()} could not get results because the user canceled the request.`));
+            }
+            cancellationTokenSource.token.onCancellationRequested(() => {
+                reject(new Error(`${dataSource.getName()} could not get results because the user canceled the request.`));
+            });
+        }),
+        new Promise<T>((_, reject) => {
+            setTimeout(() => {
+                if (!cancellationTokenSource.token.isCancellationRequested) {
+                    reject(new Error(`${dataSource.getName()} could not get results because the request timed out.`));
+                    cancellationTokenSource.cancel();
+                }
+            }, getQueryTimeout() * 1000);
+        })
+    ]);
+
+    return racePromise;
+}
+
+function withWaitingForLong<T>(
+    dataSource: DataSource, promise: Promise<T>, cancellationTokenSource: CancellationTokenSource
+) : Promise<T> {
+    // Show with progress after so long
+    new Promise<void>((_, reject) => {
+        setTimeout(() => {
+            if (!cancellationTokenSource.token.isCancellationRequested) {
+                reject(new Error('loading'));
+            }
+        }, LOADING_RESPONSE_TIMEOUT_MS);
+    }).catch(err => {
+        if (err instanceof Error && err.message === 'loading') {
+            window.withProgress({
+                location: ProgressLocation.Notification,
+                title: `${dataSource.getName()} is taking longer than expected to get results...`,
+                cancellable: true
+            },
+            (_, token: CancellationToken) => {
+                token.onCancellationRequested(() => {
+                    cancellationTokenSource.cancel();
+                });
+                return promise;
+            });
+        }
+        else {
+            throw err;
+        }
+    });
+
+    return promise;
+}
+
 export class ConnectionManager {
 
     // TODO removing a datasource should trigger an event that tree will need to subscribe to
@@ -86,84 +155,15 @@ export class ConnectionManager {
         );
     }
 
-    static getQueryTimeout(): number {
-        return workspace.getConfiguration('sql-anywhere-17-database-tools.results')
-            .get<number>('timeout', 15);
-    }
-
-    private static withTimeout<T>(
-        dataSource: DataSource, promise: Promise<T>, cancellationTokenSource: CancellationTokenSource
-    ) : Promise<T> {
-        promise.finally(() => {
-            if (!cancellationTokenSource.token.isCancellationRequested) {
-                cancellationTokenSource.cancel();
-            }
-        });
-
-        const racePromise = Promise.race([
-            promise,
-            new Promise<never>((_, reject) => {
-                if (cancellationTokenSource.token.isCancellationRequested) {
-                    reject(new Error(`${dataSource.getName()} could not get results because the user canceled the request.`));
-                }
-                cancellationTokenSource.token.onCancellationRequested(() => {
-                    reject(new Error(`${dataSource.getName()} could not get results because the user canceled the request.`));
-                });
-            }),
-            new Promise<T>((_, reject) => {
-                setTimeout(() => {
-                    if (!cancellationTokenSource.token.isCancellationRequested) {
-                        reject(new Error(`${dataSource.getName()} could not get results because the request timed out.`));
-                        cancellationTokenSource.cancel();
-                    }
-                }, this.getQueryTimeout() * 1000);
-            })
-        ]);
-
-        return racePromise;
-    }
-
-    private static withWaitingForLong<T>(
-        dataSource: DataSource, promise: Promise<T>, cancellationTokenSource: CancellationTokenSource
-    ) : Promise<T> {
-        // Show with progress after so long
-        new Promise<void>((_, reject) => {
-            setTimeout(() => {
-                if (!cancellationTokenSource.token.isCancellationRequested) {
-                    reject(new Error('loading'));
-                }
-            }, LOADING_RESPONSE_TIMEOUT_MS);
-        }).catch(err => {
-            if (err instanceof Error && err.message === 'loading') {
-                window.withProgress({
-                    location: ProgressLocation.Notification,
-                    title: `${dataSource.getName()} is taking longer than expected to get results...`,
-                    cancellable: true
-                },
-                (_, token: CancellationToken) => {
-                    token.onCancellationRequested(() => {
-                        cancellationTokenSource.cancel();
-                    });
-                    return promise;
-                });
-            }
-            else {
-                throw err;
-            }
-        });
-
-        return promise;
-    }
-
     static execute(dataSource: DataSource, query: string,
         updateRecent: boolean = true, queryOptions: odbc.QueryOptions = {}, cancellationTokenSource: CancellationTokenSource = new CancellationTokenSource()): Promise<odbc.Result<unknown>[]> {
         if (updateRecent) {
             this.updateRecentStack(dataSource);
         }
 
-        return this.withWaitingForLong(
+        return withWaitingForLong(
             dataSource,
-            dataSource.getConnectionWithRetry().then(connection => this.withTimeout(
+            dataSource.getConnectionWithRetry().then(connection => withTimeout(
                 dataSource,
                 connection.query(query, { multipleResultSets: true, ...queryOptions })
                     .then(results => results as odbc.Result<unknown>[])
@@ -194,9 +194,9 @@ export class ConnectionManager {
         }
 
         const cancellationTokenSource = new CancellationTokenSource();
-        return this.withWaitingForLong(
+        return withWaitingForLong(
             dataSource,
-            dataSource.getConnectionWithRetry().then(connection => this.withTimeout(
+            dataSource.getConnectionWithRetry().then(connection => withTimeout(
                 dataSource,
                 connection.query(query)
                     .catch(error => {

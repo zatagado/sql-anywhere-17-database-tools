@@ -38,6 +38,36 @@ You can assign **keybindings** to these commands in **Keyboard Shortcuts**.
 | Search: Datasource | Search tables, views, and procedures by name and open the chosen object. |
 | File: New Scratch SQL File... | Open a new unsaved SQL document for scratch work. |
 
+## Hard-coded V2 regex search example
+
+From the extension root, run:
+
+```bash
+npm run example:regex-search
+```
+
+Or launch the extension with F5 and run **Run Regex Search V2 Example** from
+the Command Palette. Results appear in the **Regex Search V2 Example** output channel.
+
+The example in `src/components/search/regexSearchExample.js` searches the `SAMMDev`
+ODBC DSN for case-sensitive `LCP` across procedures, views, and table catalog text.
+It selects matching object IDs in SQL, fetches definitions in batches of 50, and
+extracts matches in JavaScript. Each page prints object counts, line previews,
+0-based match offsets (exclusive end), and elapsed time. It displays at most 500
+objects and 500 hits per object, while counting every occurrence in fetched objects.
+Definitions stay in the current batch; only previews go to the output channel.
+
+Edit the constants at the top of that file to change the DSN or type filters.
+The fixed `LCP` pattern is shared by the SQL and JavaScript regex engines; arbitrary
+user regex syntax is outside this example. Set `computeTotalOccurrences` to `true`
+to keep fetching remaining candidates after the displayed objects and compute a
+database-wide occurrence count. This adds work after the first page. The
+10-second first-page goal is measured, not guaranteed. Cancel stops between queries;
+each active query has a 30-second driver timeout.
+
+The terminal example needs the existing `odbc` dependency built for the installed
+Node runtime and the SQL Anywhere ODBC DSN/driver available to that runtime.
+
 ## Building
 
 ```bash
