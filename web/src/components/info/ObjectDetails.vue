@@ -48,7 +48,7 @@ const tabs = ref<TabType[]>([]);
 
 window.addEventListener('message', (event) => {
     const message = event.data;
-    if (message.type === 'onResultType') {
+    if (message.type === 'onDetailsType') {
         switch (message.databaseObjectType) {
             case 'Tables':
                 tabs.value = [

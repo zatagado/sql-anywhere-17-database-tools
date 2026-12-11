@@ -8,8 +8,8 @@ import {
     ViewColumn
 } from 'vscode';
 import { getWebviewHtml, waitForWebviewReady, DatabaseObjectType } from '../../shared/webviewUtils';
-import { ConnectionManager, DataSource } from '../../manager/connectionManager';
-import { DetailsRest } from '../../rest/details/detailsRest';
+import { DataSourceManager, DataSource } from '../../manager/connectionManager';
+import { SqlManager } from '../../manager/sqlManager';
 import {
     tableDocumentScheme,
     viewDocumentScheme,
@@ -83,7 +83,7 @@ export function activate(context: ExtensionContext): Disposable[] {
             databaseObjectType: type
         });
 
-        DetailsRest.getColumns(dataSource, objectName, type).then(columns => {
+        SqlManager.getDialect(dataSource.getType()).objectDetails.getColumns(dataSource, objectName, type).then(columns => {
             const columnsArray = Array.from(columns);
             panel.webview.postMessage({
                 type: 'onDetailsResults',
@@ -112,7 +112,7 @@ export function activate(context: ExtensionContext): Disposable[] {
         });
 
         if (type === DatabaseObjectType.Table) {
-            DetailsRest.getConstraints(dataSource, objectName, type).then(constraints => {
+            SqlManager.getDialect(dataSource.getType()).objectDetails.getConstraints(dataSource, objectName, type).then(constraints => {
                 const constraintsArray = Array.from(constraints);
                 panel.webview.postMessage({
                     type: 'onDetailsResults',
@@ -140,7 +140,7 @@ export function activate(context: ExtensionContext): Disposable[] {
                 });
             });
 
-            DetailsRest.getReferencingConstraints(dataSource, objectName, type).then(referencingConstraints => {
+            SqlManager.getDialect(dataSource.getType()).objectDetails.getReferencingConstraints(dataSource, objectName, type).then(referencingConstraints => {
                 const referencingConstraintsArray = Array.from(referencingConstraints);
                 panel.webview.postMessage({
                     type: 'onDetailsResults',
@@ -169,7 +169,7 @@ export function activate(context: ExtensionContext): Disposable[] {
             });
         }
 
-        DetailsRest.getPrivileges(dataSource, objectName, type).then(privileges => {
+        SqlManager.getDialect(dataSource.getType()).objectDetails.getPrivileges(dataSource, objectName, type).then(privileges => {
             const privilegesArray = Array.from(privileges);
             panel.webview.postMessage({
                 type: 'onDetailsResults',
@@ -222,7 +222,7 @@ export function activate(context: ExtensionContext): Disposable[] {
         const separatorIndex = uri.path.lastIndexOf('/');
         const databaseName = uri.path.substring(0, separatorIndex);
         const objectName = uri.path.substring(separatorIndex + 1, uri.path.length - 4);
-        const dataSource = ConnectionManager.getDataSource(databaseName);
+        const dataSource = DataSourceManager.getDataSource(databaseName);
         if (!dataSource) {
             return;
         }

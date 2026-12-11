@@ -1,7 +1,6 @@
-import { ConnectionManager, DataSource } from '../../manager/connectionManager';
-import { DatabaseObjectType } from '../../manager/sqlManager';
+import { DataSourceManager, DataSource } from '../../manager/connectionManager';
+import { DatabaseObjectType, SqlManager } from '../../manager/sqlManager';
 import { openObject } from '../../shared/openObject';
-import { SearchPickRest } from '../../rest/search/searchPickRest';
 import {
     QuickPickItem,
     Disposable,
@@ -28,22 +27,22 @@ interface SearchObjectItem extends QuickPickItem {
 function loadTypeObjectItems(dataSource: DataSource, type: DatabaseObjectType): Promise<SearchObjectItem[]> {
     switch (type) {
         case DatabaseObjectType.Table: {
-            return SearchPickRest.getTables(dataSource).then(tablesResult => loadObjectItems(tablesResult, [], []));
+            return SqlManager.getDialect(dataSource.getType()).objectList.getTables(dataSource).then(tablesResult => loadObjectItems(tablesResult, [], []));
         }
         case DatabaseObjectType.View: {
-            return SearchPickRest.getViews(dataSource).then(viewsResult => loadObjectItems([], viewsResult, []));
+            return SqlManager.getDialect(dataSource.getType()).objectList.getViews(dataSource).then(viewsResult => loadObjectItems([], viewsResult, []));
         }
         case DatabaseObjectType.Procedure: {
-            return SearchPickRest.getProcedures(dataSource).then(proceduresResult => loadObjectItems([], [], proceduresResult));
+            return SqlManager.getDialect(dataSource.getType()).objectList.getProcedures(dataSource).then(proceduresResult => loadObjectItems([], [], proceduresResult));
         }
     }
 }
 
 function loadAllObjectItems(dataSource: DataSource): Promise<SearchObjectItem[]> {
     return Promise.all([
-        SearchPickRest.getTables(dataSource),
-        SearchPickRest.getViews(dataSource),
-        SearchPickRest.getProcedures(dataSource)
+        SqlManager.getDialect(dataSource.getType()).objectList.getTables(dataSource),
+        SqlManager.getDialect(dataSource.getType()).objectList.getViews(dataSource),
+        SqlManager.getDialect(dataSource.getType()).objectList.getProcedures(dataSource)
     ]).then(results => {
         const [tablesResult, viewsResult, proceduresResult] = results;
         return loadObjectItems(tablesResult, viewsResult, proceduresResult);  
@@ -119,9 +118,9 @@ export async function pickSearchObject(_context: ExtensionContext, dataSource: D
         const selection: QuickPickItem = await input.showQuickPick({
             title,
             placeholder: 'Select a datasource',
-            items: ConnectionManager.getDataSources().map(dataSource => ({ label: dataSource.getName() }))
+            items: DataSourceManager.getDataSources().map(dataSource => ({ label: dataSource.getName() }))
         });
-        const dataSource = ConnectionManager.getDataSource(selection.label, true);
+        const dataSource = DataSourceManager.getDataSource(selection.label, true);
         if (dataSource) {
             state.dataSource = dataSource;
             return (inputNext: SearchQuickPick) => selectObject(inputNext, state);
@@ -160,7 +159,7 @@ export async function pickSearchObject(_context: ExtensionContext, dataSource: D
         state.name = selection.objectName;
     }
 
-    if (ConnectionManager.getDataSources().length === 0) {
+    if (DataSourceManager.getDataSources().length === 0) {
         window.showWarningMessage('No datasources. Add one from the database tree first.');
         return null;
     }

@@ -86,6 +86,29 @@ const nativeModulePlugin = {
 	},
 };
 
+/**
+ * Provides the virtual module `virtual:dialects`. It default-exports one loader per
+ * `*Dialect.ts` file found in DIALECTS_DIR, so adding a dialect only requires adding its file.
+ * @type {import('esbuild').Plugin}
+ */
+const DIALECTS_DIR = path.join(__dirname, 'src', 'rest');
+const dialectsPlugin = {
+	name: 'dialects',
+	setup(build) {
+		build.onResolve({ filter: /^virtual:dialects$/ }, args => ({ path: args.path, namespace: 'dialects' }));
+		build.onLoad({ filter: /.*/, namespace: 'dialects' }, () => {
+			const files = fs.readdirSync(DIALECTS_DIR).filter(file => file.endsWith('Dialect.ts'));
+			const loaders = files.map(file => `() => import(${JSON.stringify(path.join(DIALECTS_DIR, file))})`);
+			return {
+				contents: `export default [${loaders.join(', ')}];`,
+				resolveDir: DIALECTS_DIR,
+				loader: 'js',
+				// Rebuild in watch mode when a dialect file is added or removed.
+				watchDirs: [DIALECTS_DIR],
+			};
+		});
+	},
+};
 async function main() {
 	const ctx = await esbuild.context({
 		entryPoints: [
@@ -102,6 +125,7 @@ async function main() {
 		logLevel: 'silent',
 		plugins: [
 			nativeModulePlugin,
+			dialectsPlugin,
 			esbuildProblemMatcherPlugin,
 		],
 	});

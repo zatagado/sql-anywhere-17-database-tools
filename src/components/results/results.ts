@@ -12,9 +12,8 @@ import {
     TextDocument,
     CancellationTokenSource
 } from 'vscode';
-import { ConnectionManager, DataSource } from '../../manager/connectionManager';
+import { DataSourceManager, DataSource } from '../../manager/connectionManager';
 import { selectDatasource } from '../selection/datasourcePick';
-import { ResultsRest } from '../../rest/results/resultsRest';
 import odbc, { NodeOdbcError } from 'odbc';
 import { SqlManager } from '../../manager/sqlManager';
 import { getWebviewHtml, waitForWebviewReady } from '../../shared/webviewUtils';
@@ -47,8 +46,7 @@ export class Results {
 }
 
 export async function selectObject(dataSource: DataSource, objectName: string): Promise<void> {
-    const sql = SqlManager.getSqlQueries(dataSource.getType())!
-        .results.selectFromObject.replace('$objectName', objectName);
+    const sql = SqlManager.getDialect(dataSource.getType()).script.getSelectFromObjectScript(objectName);
     await commands.executeCommand('sql-anywhere-17-database-tools.newScratchSqlFile', sql);
     await commands.executeCommand('sql-anywhere-17-database-tools.results.execute', dataSource);
 }
@@ -90,7 +88,7 @@ export function activate(context: ExtensionContext): Disposable[] {
     }
 
     function loadResults(dataSource: DataSource, queries: string, hasExistingDataSource: boolean, cancellationTokenSource: CancellationTokenSource) {
-        return ResultsRest.executeScript(dataSource, queries, !hasExistingDataSource, { maxRows: getMaxResultRows() }, cancellationTokenSource);
+        return SqlManager.getDialect(dataSource.getType()).scriptResult.executeScript(dataSource, queries, !hasExistingDataSource, { maxRows: getMaxResultRows() }, cancellationTokenSource);
     }
 
     async function showInitialLoadingPanel(panelTitle: string, document: TextDocument, resultEntry: ResultsEntry) {
@@ -456,7 +454,7 @@ export function activate(context: ExtensionContext): Disposable[] {
         const databaseName = activeTab!.label.substring(0, separatorIndex);
         const objectName = activeTab!.label.substring(separatorIndex + separatorChars.length);
 
-        const dataSource = ConnectionManager.getDataSource(databaseName);
+        const dataSource = DataSourceManager.getDataSource(databaseName);
         if (!dataSource) {
             return;
         }
@@ -479,7 +477,7 @@ export function activate(context: ExtensionContext): Disposable[] {
         const databaseName = uri.path.substring(0, separatorIndex);
         const objectName = uri.path.substring(separatorIndex + 1, uri.path.length - 4);
 
-        const dataSource = ConnectionManager.getDataSource(databaseName);
+        const dataSource = DataSourceManager.getDataSource(databaseName);
         if (!dataSource) {
             return;
         }

@@ -8,71 +8,214 @@ function getQueryTimeout(): number {
         .get<number>('timeout', 15);
 }
 
-function withTimeout<T>(
-    dataSource: DataSource, promise: Promise<T>, cancellationTokenSource: CancellationTokenSource
-) : Promise<T> {
-    promise.finally(() => {
-        if (!cancellationTokenSource.token.isCancellationRequested) {
-            cancellationTokenSource.cancel();
-        }
-    });
+export class Executor {
 
-    const racePromise = Promise.race([
-        promise,
-        new Promise<never>((_, reject) => {
-            if (cancellationTokenSource.token.isCancellationRequested) {
-                reject(new Error(`${dataSource.getName()} could not get results because the user canceled the request.`));
+    private static progressWindows = new Map<string, { promise: Promise<unknown>, cancellationTokenSource: CancellationTokenSource } | null>();
+    private static progressWindowQueues = new Map<string, Array<{ promise: Promise<unknown>, cancellationTokenSource: CancellationTokenSource }>>();
+
+    static getConnection(
+        dataSource: DataSource,
+        updateRecent: boolean = true
+    ): Promise<odbc.Connection> {
+        if (updateRecent) {
+            DataSourceManager.updateRecentStack(dataSource);
+        }
+
+        return dataSource.getConnectionWithRetry();
+    }
+
+    static execute(
+        connection: odbc.Connection,
+        query: string,
+        queryOptions: odbc.QueryOptions = {}
+    ): Promise<odbc.Result<unknown>[]> {
+        return connection.query(query, queryOptions).then(results => results as odbc.Result<unknown>[]);
+    }
+
+    static prepare(
+        connection: odbc.Connection,
+        query: string
+    ): Promise<PreparedStatement> {
+        return PreparedStatement.create(connection, query);
+    }
+
+    static withTimeout<T>(
+        dataSource: DataSource,
+        promise: Promise<T>,
+        cancellationTokenSource: CancellationTokenSource
+    ) : Promise<T> {
+        promise.finally(() => {
+            if (!cancellationTokenSource.token.isCancellationRequested) {
+                cancellationTokenSource.cancel();
             }
-            cancellationTokenSource.token.onCancellationRequested(() => {
-                reject(new Error(`${dataSource.getName()} could not get results because the user canceled the request.`));
+        });
+
+        const racePromise = Promise.race([
+            promise,
+            new Promise<never>((_, reject) => {
+                if (cancellationTokenSource.token.isCancellationRequested) {
+                    reject(new Error(`${dataSource.getName()} could not get results because the user canceled the request.`));
+                }
+                cancellationTokenSource.token.onCancellationRequested(() => {
+                    reject(new Error(`${dataSource.getName()} could not get results because the user canceled the request.`));
+                });
+            }),
+            new Promise<T>((_, reject) => {
+                setTimeout(() => {
+                    if (!cancellationTokenSource.token.isCancellationRequested) {
+                        reject(new Error(`${dataSource.getName()} could not get results because the request timed out.`));
+                        cancellationTokenSource.cancel();
+                    }
+                }, getQueryTimeout() * 1000);
+            })
+        ]);
+
+        return racePromise;
+    }
+
+    private static nextWithProgress<T>(dataSource: DataSource) {
+        if (this.progressWindows.get(dataSource.getName()) !== null) {
+            return;
+        }
+
+        const nextProgressWindow = this.progressWindowQueues.get(dataSource.getName())?.shift();
+        if (nextProgressWindow === undefined) {
+            return;
+        }
+
+        window.withProgress({
+            location: ProgressLocation.Notification,
+            title: `${dataSource.getName()} is taking longer than expected to get results...`,
+            cancellable: true
+        },
+        (_, token: CancellationToken) => {
+            token.onCancellationRequested(() => {
+                this.progressWindowQueues.get(dataSource.getName())?.forEach(item => {
+                    item.cancellationTokenSource.cancel();
+                });
+                this.progressWindows.set(dataSource.getName(), null);
+                this.progressWindowQueues.set(dataSource.getName(), []);
             });
-        }),
+            return nextProgressWindow.promise;
+        });
+
+        this.progressWindows.set(dataSource.getName(), nextProgressWindow);
+    }
+
+    private static removePromiseFromWindow<T>(dataSource: DataSource, promise: Promise<T>) {
+        const progressWindow = this.progressWindows.get(dataSource.getName());
+        const progressWindowQueue = this.progressWindowQueues.get(dataSource.getName())!;
+        if (progressWindow?.promise === promise) {
+            this.progressWindows.set(dataSource.getName(), null);
+            this.nextWithProgress(dataSource);
+        }
+        const queueIndex = progressWindowQueue.findIndex(entry => entry.promise === promise);
+        if (queueIndex !== -1) {
+            progressWindowQueue.splice(queueIndex, 1);
+        }
+    }
+
+    static withWaitingProgress<T>(
+        dataSource: DataSource,
+        promise: Promise<T>,
+        cancellationTokenSource: CancellationTokenSource
+    ): Promise<T> {
+        if (!this.progressWindows.has(dataSource.getName())) {
+            this.progressWindows.set(dataSource.getName(), null);
+            this.progressWindowQueues.set(dataSource.getName(), []);
+        }
+
+        cancellationTokenSource.token.onCancellationRequested(() => this.removePromiseFromWindow(dataSource, promise));
+        promise.finally(() => this.removePromiseFromWindow(dataSource, promise));
+
         new Promise<T>((_, reject) => {
             setTimeout(() => {
                 if (!cancellationTokenSource.token.isCancellationRequested) {
-                    reject(new Error(`${dataSource.getName()} could not get results because the request timed out.`));
-                    cancellationTokenSource.cancel();
+                    reject(new Error('loading'));
                 }
-            }, getQueryTimeout() * 1000);
-        })
-    ]);
-
-    return racePromise;
-}
-
-function withWaitingForLong<T>(
-    dataSource: DataSource, promise: Promise<T>, cancellationTokenSource: CancellationTokenSource
-) : Promise<T> {
-    // Show with progress after so long
-    new Promise<void>((_, reject) => {
-        setTimeout(() => {
-            if (!cancellationTokenSource.token.isCancellationRequested) {
-                reject(new Error('loading'));
+            }, LOADING_RESPONSE_TIMEOUT_MS);
+        }).catch(err => {
+            if (err instanceof Error && err.message === 'loading') {
+                this.progressWindowQueues.get(dataSource.getName())?.push({ promise, cancellationTokenSource });
+                this.nextWithProgress(dataSource);
             }
-        }, LOADING_RESPONSE_TIMEOUT_MS);
-    }).catch(err => {
-        if (err instanceof Error && err.message === 'loading') {
-            window.withProgress({
-                location: ProgressLocation.Notification,
-                title: `${dataSource.getName()} is taking longer than expected to get results...`,
-                cancellable: true
-            },
-            (_, token: CancellationToken) => {
-                token.onCancellationRequested(() => {
-                    cancellationTokenSource.cancel();
-                });
-                return promise;
-            });
-        }
-        else {
-            throw err;
-        }
-    });
+            else {
+                throw err;
+            }
+        });
 
-    return promise;
+        return promise;
+    }
 }
 
-export class ConnectionManager {
+export class SimpleExecutor {
+    private static isGeneralError(error: odbc.NodeOdbcError) {
+        return error.odbcErrors[0].state === 'HY000';
+    }
+
+    static execute(
+        dataSource: DataSource,
+        query: string,
+        updateRecent: boolean = true,
+        queryOptions: odbc.QueryOptions = {},
+        cancellationTokenSource: CancellationTokenSource = new CancellationTokenSource()
+    ): Promise<odbc.Result<unknown>[]> {
+        return Executor.withWaitingProgress(
+            dataSource,
+            Executor.getConnection(dataSource, updateRecent).then(connection => Executor.withTimeout(
+                dataSource,
+                Executor.execute(connection, query, queryOptions)
+                    .catch(error => {
+                        if (this.isGeneralError(error)) {
+                            dataSource.disconnect();
+                            return Executor.getConnection(dataSource, false).then(reconnection =>
+                                Executor.execute(reconnection, query, queryOptions)
+                                    .finally(() => reconnection.close())
+                            );
+                        }
+                        throw error;
+                    })
+                    .finally(() => connection.close()),
+                cancellationTokenSource
+            )),
+            cancellationTokenSource
+        );
+    }
+
+    static prepare<T>(
+        dataSource: DataSource,
+        query: string,
+        bindAndExecute: (preparedStatement: PreparedStatement) => Promise<T>,
+        updateRecent: boolean = true,
+        cancellationTokenSource: CancellationTokenSource = new CancellationTokenSource()
+    ): Promise<T> {
+        return Executor.withWaitingProgress(
+            dataSource,
+            Executor.getConnection(dataSource, updateRecent).then(connection => Executor.withTimeout(
+                dataSource,
+                Executor.prepare(connection, query)
+                    .then(bindAndExecute)
+                    .catch(error => {
+                        if (this.isGeneralError(error)) {
+                            dataSource.disconnect();
+                            return Executor.getConnection(dataSource, false).then(reconnection =>
+                                Executor.prepare(reconnection, query)
+                                    .then(bindAndExecute)
+                                    .finally(() => reconnection.close())
+                            );
+                        }
+                        throw error;
+                    })
+                    .finally(() => connection.close()),
+                cancellationTokenSource
+            )),
+            cancellationTokenSource
+        );
+    }
+}
+
+// TODO maybe datasource manager is a more appropriate name
+export class DataSourceManager {
 
     // TODO removing a datasource should trigger an event that tree will need to subscribe to
 
@@ -135,7 +278,7 @@ export class ConnectionManager {
         return dataSource;
     }
 
-    private static updateRecentStack(dataSource: DataSource) {
+    static updateRecentStack(dataSource: DataSource) {
         if (this.stack.some(otherDataSource => 
             otherDataSource.getName() === dataSource.getName() && otherDataSource.getType() === dataSource.getType())) {
             this.stack = this.stack.filter(otherDataSource => otherDataSource.getName() !== dataSource.getName());
@@ -144,75 +287,6 @@ export class ConnectionManager {
         else {
             throw new Error(`DataSource ${dataSource.getName()} not found in stack`);
         }
-    }
-
-    static prepare(dataSource: DataSource, query: string, updateRecent: boolean = true): Promise<PreparedStatement> {
-        if (updateRecent) {
-            this.updateRecentStack(dataSource);
-        }
-        return dataSource.getConnectionWithRetry().then(connection =>
-            PreparedStatement.create(connection, query)
-        );
-    }
-
-    static execute(dataSource: DataSource, query: string,
-        updateRecent: boolean = true, queryOptions: odbc.QueryOptions = {}, cancellationTokenSource: CancellationTokenSource = new CancellationTokenSource()): Promise<odbc.Result<unknown>[]> {
-        if (updateRecent) {
-            this.updateRecentStack(dataSource);
-        }
-
-        return withWaitingForLong(
-            dataSource,
-            dataSource.getConnectionWithRetry().then(connection => withTimeout(
-                dataSource,
-                connection.query(query, { multipleResultSets: true, ...queryOptions })
-                    .then(results => results as odbc.Result<unknown>[])
-                    .catch(error => {
-                        if (error.odbcErrors[0].state === 'HY000') {
-                            dataSource.disconnect();
-                            return dataSource.getConnectionWithRetry().then(reconnection =>
-                                reconnection.query(query, { multipleResultSets: true, ...queryOptions })
-                                    .then(results => results as odbc.Result<unknown>[])
-                                    .finally(() => reconnection.close()));
-                        }
-                        throw error;
-                    }).finally(() => {
-                        connection.close();
-                    }),
-                cancellationTokenSource
-            )),
-            cancellationTokenSource
-        );
-    }
-
-    /**
-     * Queries that don't need to limit results, like the tree
-     */
-    static async executeAll(dataSource: DataSource, query: string, updateRecent: boolean = true): Promise<odbc.Result<unknown>> {
-        if (updateRecent) {
-            this.updateRecentStack(dataSource);
-        }
-
-        const cancellationTokenSource = new CancellationTokenSource();
-        return withWaitingForLong(
-            dataSource,
-            dataSource.getConnectionWithRetry().then(connection => withTimeout(
-                dataSource,
-                connection.query(query)
-                    .catch(error => {
-                        if (error.odbcErrors[0].state === 'HY000') {
-                            dataSource.disconnect();
-                            return dataSource.getConnectionWithRetry().then(reconnection =>
-                                reconnection.query(query).finally(() => reconnection.close()));
-                        }
-                        throw error;
-                    }).finally(() => {
-                        connection.close();
-                    }),
-                cancellationTokenSource
-            )),
-            cancellationTokenSource
-        );
     }
 }
 
@@ -296,21 +370,29 @@ export class DataSource {
 
 export class PreparedStatement {
     private statement: odbc.Statement;
-    private parameters: Map<string, { position: number, value: any }>;
-    private connection: odbc.Connection;
+    private positions: { value: any }[];
+    private parameters: Map<string, { value: any }>;
 
-    constructor(statement: odbc.Statement, query: string, connection: odbc.Connection) {
+    constructor(statement: odbc.Statement, query: string) {
         this.statement = statement;
-        this.parameters = new Map<string, { position: number, value: any }>();
+        this.positions = [];
+        this.parameters = new Map<string, { parameter: string, positions: number[], value: any }>();
         query.match(/(?<=\$)\w+/gm)?.forEach(parameter => {
-            this.parameters.set(parameter, { position: this.parameters.size + 1, value: undefined });
+            let parameterData;
+            if (!this.parameters.has(parameter)) {
+                parameterData = { value: undefined };
+                this.parameters.set(parameter, parameterData);
+            }
+            else {
+                parameterData = this.parameters.get(parameter)!;
+            }
+            this.positions.push(parameterData);
         });
-        this.connection = connection;
     }
 
     static create(connection: odbc.Connection, query: string): Promise<PreparedStatement> {
         return connection.createStatement().then(statement => {
-            const preparedStatement = new PreparedStatement(statement, query, connection);
+            const preparedStatement = new PreparedStatement(statement, query);
             return preparedStatement.statement.prepare(query.replace(/\$\w+/gm, '?')).then(() => preparedStatement);
         });
     }
@@ -328,20 +410,17 @@ export class PreparedStatement {
             throw new Error('Not all parameters are bound');
         }
 
-        return this.statement.bind(Array.from(this.parameters.values()).sort(
-            (a, b) => a.position - b.position).map(parameterData => parameterData.value)).then(
-                () => this.statement.execute().then(
-                    result => {
-                        this.statement.close();
-                        return result;
-                    },
-                    err => {
-                        this.statement.close();
-                        throw err;
-                    }
-                )
-        ).finally(() => {
-            this.connection.close();
-        });
+        return this.statement.bind(this.positions.map(parameterData => parameterData.value)).then(
+            () => this.statement.execute().then(
+                result => {
+                    this.statement.close();
+                    return result;
+                },
+                err => {
+                    this.statement.close();
+                    throw err;
+                }
+            )
+        );
     }
 }

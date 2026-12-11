@@ -13,7 +13,7 @@ import * as vscode from 'vscode';
 
 export function activate(context: vscode.ExtensionContext) {
     sqlManager.SqlManager.activate(context);
-    connectionManager.ConnectionManager.activate(context);
+    connectionManager.DataSourceManager.activate(context);
 
     const databaseTreeProvider = new databaseTree.DatabaseTree(context);
     const databaseSearchViewProvider = new DatabaseSearchViewProvider(context);
@@ -43,7 +43,7 @@ export function activate(context: vscode.ExtensionContext) {
         ...regexSearchExampleCommand.activate(),
         vscode.workspace.onDidChangeConfiguration(e => {
             if (e.affectsConfiguration('sql-anywhere-17-database-tools.connection.usePooling')) {
-                connectionManager.ConnectionManager.reload();
+                connectionManager.DataSourceManager.reload();
             }
         })
     );

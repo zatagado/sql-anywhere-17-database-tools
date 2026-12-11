@@ -1,8 +1,8 @@
 import {
-    ExtensionContext,
-    Uri,
-    workspace
+    ExtensionContext
 } from "vscode";
+import { Dialect } from "../providers/providers";
+import dialectLoaders from 'virtual:dialects';
 
 export enum DatabaseObjectType {
     Table = 'Tables',
@@ -10,73 +10,32 @@ export enum DatabaseObjectType {
     Procedure = 'Procedures',
 }
 
-export interface Sql {
-    name: string;
-    navigation: {
-        databaseTree: {
-            tables: string;
-            views: string;
-            procedures: string;
-        };
-        searchPick: {
-            tables: string;
-            views: string;
-            procedures: string;
-        };
-    };
-    preview: {
-        databaseObject: {
-            table: string;
-            view: string;
-            procedure: string;
-        };
-    };
-    results: {
-        selectFromObject: string;
-    };
-    details: {
-        table: {
-            columns: string;
-            constraints: string;
-            referencingConstraints: string;
-            privileges: string;
-        };
-        view: {
-            columns: string;
-            privileges: string;
-        };
-        procedure: {
-            privileges: string;
-        };
-    };
-}
-
 export class SqlManager {
 
-    private static context: ExtensionContext;
-    private static sqlFiles: Map<string, Sql> = new Map();
+    private static sqlDialects: Map<string, Dialect> = new Map();
 
     static async activate(context: ExtensionContext) {
-        this.context = context;
-        const sqlFolderUri = Uri.joinPath(this.context.extensionUri, 'src', 'sql');
-        const sqlFileUris = await workspace.fs.readDirectory(sqlFolderUri).then(files => 
-            files.map(file => Uri.joinPath(sqlFolderUri, file[0])));
-        await sqlFileUris.forEach(async fileUri => {
-            const json = JSON.parse(new TextDecoder().decode(await workspace.fs.readFile(fileUri)));
-            this.sqlFiles.set(json.name, json);
-        });
-    }
 
-    static getSqlTypes(): string[] {
-        return Array.from(this.sqlFiles.keys());
-    }
-
-    static getSqlQueries(sqlType: string): Sql {
-        const sqlFile = this.sqlFiles.get(sqlType);
-        if (sqlFile) {
-            return sqlFile;
+        // dialectLoaders has one entry per *Dialect.ts file present at build time (see esbuild.js).
+        const results = await Promise.allSettled(dialectLoaders.map(load => load()));
+        for (const result of results) {
+            if (result.status === 'rejected') {
+                console.error('Failed to load SQL dialect', result.reason);
+                continue;
+            }
+            const DialectClass = result.value.default as new () => Dialect;
+            const dialect = new DialectClass();
+            this.sqlDialects.set(dialect.name, dialect);
         }
-        throw new Error(`SQL type ${sqlType} not found`);
     }
-
+    static getDialectTypes(): string[] {
+        return Array.from(this.sqlDialects.keys());
+    }
+    static getDialect(dialectType: string): Dialect {
+        const dialect = this.sqlDialects.get(dialectType);
+        if (dialect) {
+            return dialect;
+        }
+        throw new Error(`SQL dialect ${dialectType} not found`);
+    }
 }

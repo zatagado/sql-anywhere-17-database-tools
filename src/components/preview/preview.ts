@@ -1,11 +1,8 @@
 import {
-    ConnectionManager,
+    DataSourceManager,
     DataSource
 } from '../../manager/connectionManager';
-import {
-    DatabaseObjectViewRest
-} from '../../rest/preview/databaseObjectViewRest';
-import { DatabaseObjectType } from '../../manager/sqlManager';
+import { DatabaseObjectType, SqlManager } from '../../manager/sqlManager';
 import {
     commands,
     Disposable,
@@ -97,7 +94,7 @@ async function documentForDetailsView(): Promise<void> {
     const databaseName = activeTab!.label.substring(0, separatorIndex);
     const objectName = activeTab!.label.substring(separatorIndex + separatorChars.length);
 
-    const dataSource = ConnectionManager.getDataSource(databaseName);
+    const dataSource = DataSourceManager.getDataSource(databaseName);
     if (!dataSource) {
         return;
     }
@@ -116,8 +113,9 @@ export function activate(): Disposable[] {
             const separatorIndex = uri.path.lastIndexOf('/');
             const databaseName = uri.path.substring(0, separatorIndex);
             const tableName = uri.path.substring(separatorIndex + 1, uri.path.length - 4);
-            const tableRow = (await DatabaseObjectViewRest.getTable(
-                ConnectionManager.getDataSource(databaseName)!, tableName))[0] as unknown[];
+            const dataSource = DataSourceManager.getDataSource(databaseName)!;
+            const tableRow = (await SqlManager.getDialect(dataSource.getType()).objectDefinition.getTable(
+                dataSource, tableName))[0] as unknown[];
             return tableRow[0] as string;
         }
     }
@@ -132,7 +130,8 @@ export function activate(): Disposable[] {
             const separatorIndex = uri.path.lastIndexOf('/');
             const databaseName = uri.path.substring(0, separatorIndex);
             const viewName = uri.path.substring(separatorIndex + 1, uri.path.length - 4);
-            return DatabaseObjectViewRest.getView(ConnectionManager.getDataSource(databaseName)!, viewName).then(
+            const dataSource = DataSourceManager.getDataSource(databaseName)!;
+            return SqlManager.getDialect(dataSource.getType()).objectDefinition.getView(dataSource, viewName).then(
                 result => (result[0] as unknown[])[0] as string);
         }
     }
@@ -147,8 +146,9 @@ export function activate(): Disposable[] {
             const separatorIndex = uri.path.lastIndexOf('/');
             const databaseName = uri.path.substring(0, separatorIndex);
             const procedureName = uri.path.substring(separatorIndex + 1, uri.path.length - 4);
-            const procedureRow = (await DatabaseObjectViewRest.getProcedure(
-                ConnectionManager.getDataSource(databaseName)!, procedureName))[0] as unknown[];
+            const dataSource = DataSourceManager.getDataSource(databaseName)!;
+            const procedureRow = (await SqlManager.getDialect(dataSource.getType()).objectDefinition.getProcedure(
+                dataSource, procedureName))[0] as unknown[];
             return procedureRow[0] as string;
         }
     }

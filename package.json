@@ -481,7 +481,13 @@
         "lint": "eslint src",
         "test": "vscode-test",
         "build:icons": "node scripts/build-icon-font.js",
-        "example:regex-search": "node src/components/search/regexSearchExample.js"
+        "example:regex-search": "node src/components/search/regexSearchExample.js",
+        "example:regex-search-2": "node src/components/search/regexSearchExample2.js",
+        "example:regex-search-simple": "node src/components/search/regexSearchSimpleExample.js",
+        "example:regex-search-3": "node src/components/search/regexSearchExample3.js",
+        "example:regex-search-4": "node src/components/search/regexSearchExample4.js",
+        "example:regex-search-5": "node src/components/search/regexSearchExample5.js",
+        "example:regex-search-6": "node src/components/search/regexSearchExample6.js"
     },
     "devDependencies": {
         "@types/mocha": "^10.0.10",

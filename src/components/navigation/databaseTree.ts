@@ -1,7 +1,6 @@
-import { ConnectionManager, DataSource } from '../../manager/connectionManager';
-import { DatabaseObjectType } from '../../manager/sqlManager';
+import { DataSourceManager, DataSource } from '../../manager/connectionManager';
+import { DatabaseObjectType, SqlManager } from '../../manager/sqlManager';
 import { openObject } from '../../shared/openObject';
-import { DatabaseTreeRest } from '../../rest/navigation/databaseTreeRest';
 import { openObjectDetails } from '../details/details';
 import { openDatabaseObject } from '../preview/preview';
 import { selectObject } from '../results/results';
@@ -36,7 +35,7 @@ export class DatabaseTree implements TreeDataProvider<DatabaseTreeItem> {
         this.databaseNodes = previousTreeDatasources.map(dataSourceName => new DatabaseItem(
             dataSourceName,
             TreeItemCollapsibleState.Collapsed,
-            ConnectionManager.getDataSource(dataSourceName)!
+            DataSourceManager.getDataSource(dataSourceName)!
         ));
     }
 
@@ -157,7 +156,7 @@ export class TypesItem extends DatabaseTreeItem {
     async getChildren(): Promise<ObjectItem[]> {
         switch (this.type) {
             case DatabaseObjectType.Table: {
-                const rows = await DatabaseTreeRest.getTables(this.parentNode.dataSource);
+                const rows = await SqlManager.getDialect(this.parentNode.dataSource.getType()).objectList.getTables(this.parentNode.dataSource);
                 return rows.map((row => {
                     const tableName = (row as unknown[])[0] as string;
                     return new ObjectItem(
@@ -173,7 +172,7 @@ export class TypesItem extends DatabaseTreeItem {
                 }));
             }
             case DatabaseObjectType.View: {
-                const rows = await DatabaseTreeRest.getViews(this.parentNode.dataSource);
+                const rows = await SqlManager.getDialect(this.parentNode.dataSource.getType()).objectList.getViews(this.parentNode.dataSource);
                 return rows.map((row => {
                     const viewName = (row as unknown[])[0] as string;
                     return new ObjectItem(
@@ -189,7 +188,7 @@ export class TypesItem extends DatabaseTreeItem {
                 }));
             }
             case DatabaseObjectType.Procedure: {
-                const rows = await DatabaseTreeRest.getProcedures(this.parentNode.dataSource);
+                const rows = await SqlManager.getDialect(this.parentNode.dataSource.getType()).objectList.getProcedures(this.parentNode.dataSource);
                 return rows.map((row => {
                     const procedureName = (row as unknown[])[0] as string;
                     return new ObjectItem(
@@ -251,10 +250,10 @@ export function activate(): Disposable[] {
     return [
         commands.registerCommand('_sql-anywhere-17-database-tools.databaseTree.searchDatasource', (node: DatabaseItem) =>
             commands.executeCommand('sql-anywhere-17-database-tools.search',
-                ConnectionManager.getDataSource(node.label as string))),
+                DataSourceManager.getDataSource(node.label as string))),
         commands.registerCommand('_sql-anywhere-17-database-tools.databaseTree.searchType', (node: TypesItem) =>
             commands.executeCommand('sql-anywhere-17-database-tools.search',
-                ConnectionManager.getDataSource(node.parentNode.label as string), node.type)),
+                DataSourceManager.getDataSource(node.parentNode.label as string), node.type)),
         commands.registerCommand('_sql-anywhere-17-database-tools.databaseTree.openObject', (node: ObjectItem) =>
             openObject(node.getDataSource(), node.getType(), node.label as string)),
         commands.registerCommand('_sql-anywhere-17-database-tools.databaseTree.select',

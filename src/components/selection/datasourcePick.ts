@@ -1,4 +1,4 @@
-import { ConnectionManager, DataSource } from '../../manager/connectionManager';
+import { DataSourceManager, DataSource } from '../../manager/connectionManager';
 import { SqlManager } from '../../manager/sqlManager';
 import {
     QuickPickItem,
@@ -13,8 +13,8 @@ import {
 } from 'vscode';
 
 export async function selectDatasource(context: ExtensionContext): Promise<DataSource | null> {
-    const dataSources = ConnectionManager.getDataSources().map(dataSource => ({ label: dataSource.getName() }));
-    const dataSourceTypes = SqlManager.getSqlTypes().map(type => ({ label: type }));
+    const dataSources = DataSourceManager.getDataSources().map(dataSource => ({ label: dataSource.getName() }));
+    const dataSourceTypes = SqlManager.getDialectTypes().map(type => ({ label: type }));
     const title = 'Connect to Datasource';
 
     interface State {
@@ -35,7 +35,7 @@ export async function selectDatasource(context: ExtensionContext): Promise<DataS
             items: dataSources,
             searchInput: true
         });
-        const dataSource = ConnectionManager.getDataSources().find(
+        const dataSource = DataSourceManager.getDataSources().find(
             dataSource => dataSource.getName() === selection.label);
         if (dataSource) {
             state.dataSource = dataSource.getName();
@@ -66,14 +66,14 @@ export async function selectDatasource(context: ExtensionContext): Promise<DataS
     }
 
     const state = await collectInputs();
-    const dataSource = ConnectionManager.getDataSource(state.dataSource) ??
+    const dataSource = DataSourceManager.getDataSource(state.dataSource) ??
         new DataSource(state.dataSource, state.dataSourceType);
     if (dataSource.isConnected()) {
-        ConnectionManager.saveDataSource(dataSource);
+        DataSourceManager.saveDataSource(dataSource);
         return dataSource;
     }
     else if (await validateDatasource(dataSource)) {
-        ConnectionManager.saveDataSource(dataSource);
+        DataSourceManager.saveDataSource(dataSource);
         window.setStatusBarMessage(`Connected to datasource ${dataSource.getName()}`, 5000);
         return dataSource;
     }
@@ -84,7 +84,7 @@ export async function selectDatasource(context: ExtensionContext): Promise<DataS
 }
 
 export async function removeDatasource(context: ExtensionContext): Promise<string | null> {
-    const dataSources = ConnectionManager.getDataSources().map(dataSource => ({ label: dataSource.getName() }));
+    const dataSources = DataSourceManager.getDataSources().map(dataSource => ({ label: dataSource.getName() }));
 
     interface State {
         dataSource: string;
@@ -105,18 +105,18 @@ export async function removeDatasource(context: ExtensionContext): Promise<strin
         state.dataSource = selection.label;
     }
 
-    if (ConnectionManager.getDataSources().length === 0) {
+    if (DataSourceManager.getDataSources().length === 0) {
         window.showWarningMessage('No saved datasources to remove.');
         return null;
     }
 
     const state = await collectInputs();
-    const dataSource = ConnectionManager.getDataSource(state.dataSource);
+    const dataSource = DataSourceManager.getDataSource(state.dataSource);
     if (!dataSource) {
         return null;
     }
     try {
-        ConnectionManager.removeDataSource(dataSource);
+        DataSourceManager.removeDataSource(dataSource);
         window.showInformationMessage(`Removed datasource ${dataSource.getName()}`);
         return dataSource.getName();
     } catch (error) {
