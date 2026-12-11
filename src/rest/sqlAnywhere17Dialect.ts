@@ -505,28 +505,51 @@ class SQLAnywhere17SearchResultProvider implements SearchResultProvider {
     private async searchLinesRegex(
         connection: odbc.Connection,
         regex: string,
-        sourcesCte: string,
-        hasAnotherChunk: boolean
+        ownerNameLowerBound: string,
+        objectNameLowerBound: string,
+        ownerNameUpperBound: string,
+        objectNameUpperBound: string,
+        sourcesCte: string
     ) {
+        const hasUpperBound = Boolean(ownerNameUpperBound && objectNameUpperBound);
+
         const query = `
             ${sourcesCte}
             ${this.phase1}
-            ${hasAnotherChunk ? `
+            ${hasUpperBound ? `
               AND (
                     ( Sources.OwnerName < $ownerNameUpperBound ) OR
                     (
                       ( Sources.OwnerName = $ownerNameUpperBound ) AND
-                      ( Sources.ObjectName < $ownerNameUpperBound )
+                      ( Sources.ObjectName < $objectNameUpperBound )
                     )
                   )`: ''}
             ORDER
                BY Sources.OwnerName,
                   Sources.ObjectName,
                   Sources.ObjectType,
-                  MatchedLines.LineNumber`;
+                  MatchedLines.LineNumber;`;
         const preparedStatement: PreparedStatement = await Executor.prepare(connection, query);
         // TODO replace the ?s and set the bindings
         preparedStatement.bind('regex', regex);
+        preparedStatement.bind('ownerNameLowerBound', ownerNameLowerBound);
+        preparedStatement.bind('objectNameLowerBound', objectNameLowerBound);
+
+        if (hasUpperBound) {
+            preparedStatement.bind('ownerNameUpperBound', ownerNameUpperBound);
+            preparedStatement.bind('objectNameUpperBound', objectNameUpperBound);
+        }
+
+        return preparedStatement.execute();
+    }
+
+    private toObjects(rows: odbc.Result<unknown>) {
+        const objects = [];
+        for (const row in rows) {
+            const object = {
+                
+            };
+        }
     }
 
     // TODO need a coroutine or something to sequentially
@@ -561,8 +584,10 @@ class SQLAnywhere17SearchResultProvider implements SearchResultProvider {
             let currChunk = 0;
             await Promise.all(connections.map(async connection => {
                 while (currChunk < chunkBounds.length) {
-                    const hasAnotherChunk =  currChunk < chunkBounds.length - 1;
-                    const rows = await this.searchLinesRegex(connection, regex, sourcesCte, hasAnotherChunk);
+                    const [ownerNameLowerBound, objectNameLowerBound] = chunkBounds[currChunk];
+                    const [ownerNameUpperBound, objectNameUpperBound] = currChunk < chunkBounds.length - 1 ? chunkBounds[currChunk + 1] : [null, null]; // todo 
+                    const rows = await this.searchLinesRegex(connection, regex, ownerNameLowerBound, objectNameLowerBound, ownerNameUpperBound, objectNameUpperBound, sourcesCte);
+                    // TODO turn these rows into objects
                     currChunk++;
                 }
             }));

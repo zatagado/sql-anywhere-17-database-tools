@@ -4,6 +4,17 @@
 	"version": "2.0.0",
 	"tasks": [
 		{
+			"label": "Build Search Provider Script",
+			"type": "shell",
+			"command": "npm",
+			"windows": {
+				"command": "npm.cmd"
+			},
+			"args": ["run", "build:search-provider"],
+			"options": { "cwd": "${workspaceFolder}" },
+			"problemMatcher": []
+		},
+		{
 			"label": "web: build:watch",
 			"type": "shell",
 			"command": "yarn",

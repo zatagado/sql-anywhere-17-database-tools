@@ -478,6 +478,8 @@
         "watch-tests": "tsc -p . -w --outDir out",
         "pretest": "yarn run compile-tests && yarn run compile && yarn run lint",
         "check-types": "tsc --noEmit",
+        "build:search-provider": "node ./node_modules/esbuild/bin/esbuild ./src/test/searchProviderCli.ts --bundle --platform=node --sourcemap --tsconfig=./tsconfig.json --external:odbc --alias:vscode=./src/test/searchProviderVscode.ts --outfile=out/searchProviderCli.js",
+        "test:search-provider": "npm run build:search-provider && node --enable-source-maps out/searchProviderCli.js",
         "lint": "eslint src",
         "test": "vscode-test",
         "build:icons": "node scripts/build-icon-font.js",

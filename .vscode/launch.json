@@ -6,6 +6,23 @@
 	"version": "0.2.0",
 	"configurations": [
 		{
+			"name": "Debug Search Provider",
+			"type": "node",
+			"request": "launch",
+			"runtimeExecutable": "node",
+			"windows": {
+				"runtimeExecutable": "node.exe"
+			},
+			"program": "${workspaceFolder}/out/searchProviderCli.js",
+			"cwd": "${workspaceFolder}",
+			"console": "internalConsole",
+			"internalConsoleOptions": "openOnSessionStart",
+			"stopOnEntry": false,
+			"sourceMaps": true,
+			"outFiles": ["${workspaceFolder}/out/searchProviderCli.js"],
+			"preLaunchTask": "Build Search Provider Script"
+		},
+		{
 			"name": "Run Extension",
 			"type": "extensionHost",
 			"request": "launch",
